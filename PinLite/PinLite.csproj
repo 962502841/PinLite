@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>PinLite</AssemblyName>
+    <RootNamespace>PinLite</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>PinLite.ico</ApplicationIcon>
+    <SelfContained>false</SelfContained>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- 项目本身仅面向 Windows 10 19041+；WinRT OCR 调用与 WPF/WinForms 混用提示无需重复告警 -->
+    <NoWarn>$(NoWarn);CA1416;WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Embedded\winrt-sdk.zip">
+      <LogicalName>PinLite.winrt-sdk.bin</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!-- WinRT OCR 投影程序集改为压缩嵌入资源，由 WinRtSdkLoader 在首次使用时从内存加载。 -->
+  <Target Name="RemoveWinRtProjectionFromCopyLocal" AfterTargets="ResolvePackageAssets;ResolveAssemblyReferences">
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET' Or '%(Filename)' == 'WinRT.Runtime'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET' Or '%(Filename)' == 'WinRT.Runtime'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RemoveWinRtProjectionFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET' Or '%(Filename)' == 'WinRT.Runtime'" />
+    </ItemGroup>
+  </Target>
+
+</Project>
