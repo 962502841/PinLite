@@ -17,10 +17,13 @@ namespace PinLite
         public string AppId { get; set; } = "";
         // 目标语言，为空表示自动翻译为简体中文
         public string Target { get; set; } = "";
-        // auto=在线多语言 OCR 优先 + 本地 Windows OCR 回退；local=仅本地 OCR
+        // auto=百度 OCR（已配置时优先）+ OCR.space + 本地 Windows OCR 回退；local=仅本地；ocrspace=仅 OCR.space；baidu=仅百度 OCR
         public string OcrProvider { get; set; } = "auto";
         // OCR.space 密钥，留空使用公共测试 key（可填免费申请的个人 key）
         public string OcrSpaceKey { get; set; } = "";
+        // 百度智能云 OCR 的 API Key / Secret Key（可选，填写后自动模式优先使用国内百度 OCR）
+        public string OcrBaiduApiKey { get; set; } = "";
+        public string OcrBaiduSecretKey { get; set; } = "";
     }
 
     public class AppConfig

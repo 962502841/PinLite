@@ -44,8 +44,10 @@ namespace PinLite
         {
             if (png == null || png.Length == 0) return new OcrOutput();
             Exception last = null;
-            // 公共测试 key 有短时频率限制，429 时按 retryAfter 等待后重试。
-            for (int attempt = 0; attempt < 3; attempt++)
+            // 公共测试 key 被限流时直接失败交给本地/其他 OCR，避免连续重试把翻译拖到十几秒；个人 key 才重试。
+            bool sharedKey = string.IsNullOrWhiteSpace(key) || string.Equals(key.Trim(), "helloworld", StringComparison.OrdinalIgnoreCase);
+            int maxAttempts = sharedKey ? 1 : 3;
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
                 using (var form = new MultipartFormDataContent())
                 {
@@ -71,7 +73,7 @@ namespace PinLite
                                 return output;
                             }
                             last = new InvalidOperationException($"HTTP {(int)resp.StatusCode}: {Trim(body, 160)}");
-                            if ((int)resp.StatusCode == 429 && attempt < 2)
+                            if ((int)resp.StatusCode == 429 && attempt < maxAttempts - 1)
                             {
                                 int wait = ParseRetryAfter(body, 4);
                                 Log.Write($"OCR.space 429, retry after {wait}s");

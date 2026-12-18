@@ -2,6 +2,8 @@
 
 > Windows 轻量截图、贴图与多语言翻译工具
 
+![PinLite 宣传演示](PinLite-宣传.gif)
+
 > [!IMPORTANT]
 > **本项目由纯 AI（DeepSeek V4.1 Flash）制作。**
 > **使用中遇到任何问题，请直接找 AI 反馈和协助处理。**
@@ -183,9 +185,14 @@ PinLite 是一个面向 Windows 10 / Windows 11 的轻量桌面小工具：按�
 
 ### 文字识别（OCR）
 
-- **自动（默认）**：优先使用在线多语言 OCR，失败时回退到本机 Windows OCR。
-- **仅本机 Windows OCR**：离线可用，主要支持中文与英文，需要系统安装对应语言包。
-- OCR.space 密钥可选；留空使用公共测试 key，如遇到限流可免费申请个人 key 填入。
+- **自动（默认）**：
+  - 已填写百度 OCR `API Key` + `Secret Key` 时，优先使用国内百度 OCR；
+  - 未填写百度密钥或百度识别失败时，使用 OCR.space；
+  - 云端 OCR 都失败或结果为空时，回退到本机 Windows OCR。
+- **仅本机 Windows OCR**：离线可用，不联网，主要支持中文与英文，需要系统安装对应语言包。
+- **仅 OCR.space（海外云端）**：支持多语言，公共测试 key 遇到限流（429）会快速失败并回退本机 OCR；可填写免费申请的 OCR.space 个人 key 提高稳定性。
+- **仅百度 OCR（国内云端）**：需在百度智能云「文字识别」创建应用，获取 `API Key` 与 `Secret Key`；国内节点延迟通常更低，免费额度与计费规则以百度智能云官方为准。
+- OCR 凭据均为可选：不配置百度 OCR 也能继续使用原来的 OCR.space + 本机回退方案。
 
 ### 目标语言
 
@@ -239,7 +246,7 @@ dotnet publish -c Release -r win-x64 --self-contained true `
 
 - 语言与框架：C# / .NET 8 / WPF
 - 图像处理：GDI+ 与 WPF `RenderTransform`
-- 文字识别：Windows OCR WinRT API + 在线多语言 OCR
+- 文字识别：本地 Windows OCR + OCR.space + 百度 OCR（国内可选，自动多 OCR 回退）
 - 翻译：必应 / 百度 / Azure HTTP API
 - 打包方式：单文件发布，WinRT 投影程序集压缩内嵌，首次使用时加载
 
@@ -257,7 +264,8 @@ PinLite/
 ├─ OverlayWindow.xaml.cs       截图框选遮罩层
 ├─ SettingsWindow.xaml.cs      设置中心界面
 ├─ ScreenCapture.cs            屏幕捕获与拖出图像
-├─ Ocr.cs / OcrSpace.cs        本地 Windows OCR 与在线 OCR
+├─ Ocr.cs / OcrSpace.cs        本地 Windows OCR、OCR.space 与多 OCR 调度回退
+├─ BaiduOcr.cs                 百度 OCR（国内云端文字识别）
 ├─ Multilingual.cs             多语言判断、分行与混合语言处理
 ├─ Translation.cs              翻译服务选择
 ├─ BingTranslator.cs           必应翻译
@@ -284,7 +292,9 @@ PinLite/
 
 - 默认使用必应免费翻译，无需配置密钥。
 - 新版已统一使用直连网络，避免系统失效代理（例如 `127.0.0.1:7890`）造成等待或连接被拒绝。
-- 如果仍然失败，请检查当前网络是否可以访问必应 / OCR 服务，或尝试在设置中切换翻译服务。
+- OCR.space 公共测试 key 偶尔会限流（429），新版会快速回退到本机 OCR，不再等待多次重试。
+- 想进一步提速，可在设置中配置百度 OCR 的 `API Key` / `Secret Key`，自动模式会优先走国内百度 OCR；只翻译中英文时也可以直接选择「仅本机 Windows OCR」。
+- 如果仍然失败，请检查当前网络是否可以访问翻译服务，或尝试在设置中切换翻译服务。
 
 ### 关闭阴影后边缘还有蓝边？
 

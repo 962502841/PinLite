@@ -111,24 +111,77 @@ namespace PinLite
                 return await RecognizeLocalAsync(bmp);
             }
 
-            string key = App.Cfg?.Translate?.OcrSpaceKey;
-            Log.Write($"OCR hybrid start img={bmp.Width}x{bmp.Height} engine={OcrSpace.Engine}");
+            string spaceKey = App.Cfg?.Translate?.OcrSpaceKey;
+            string baiduKey = App.Cfg?.Translate?.OcrBaiduApiKey;
+            string baiduSecret = App.Cfg?.Translate?.OcrBaiduSecretKey;
+            bool baiduReady = BaiduOcr.IsConfigured(baiduKey, baiduSecret);
+            Log.Write($"OCR cloud start mode={mode} baidu={(baiduReady ? "configured" : "off")} img={bmp.Width}x{bmp.Height} engine={OcrSpace.Engine}");
+
             // Bitmap 不是线程安全的：先同步编码 PNG，再让云端识别和本地 OCR 并行跑。
             byte[] png = OcrSpace.EncodePng(bmp);
             int bw = bmp.Width, bh = bmp.Height;
             var localTask = RecognizeLocalAsync(bmp);
-            OcrOutput cloud = null;
-            try { cloud = await OcrSpace.RecognizePngAsync(png, bw, bh, key); }
-            catch (Exception ex) { Log.Write("OCR cloud failed: " + ex.Message); }
-            var local = await localTask;
 
+            OcrOutput cloud = null;
+            string cloudName = null;
+            Func<Bitmap, Task<OcrOutput>> cloudRecognizer = null;
+
+            async Task<bool> TryCloud(string name, Func<Task<OcrOutput>> recognize, Func<Bitmap, Task<OcrOutput>> cropRecognize)
+            {
+                try
+                {
+                    var result = await recognize().ConfigureAwait(false);
+                    if (result != null && result.Lines.Count > 0)
+                    {
+                        cloud = result;
+                        cloudName = name;
+                        cloudRecognizer = cropRecognize;
+                        return true;
+                    }
+                    Log.Write($"OCR {name} empty");
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"OCR {name} failed: {ex.Message}");
+                }
+                return false;
+            }
+
+            if (mode == "baidu")
+            {
+                if (baiduReady)
+                    await TryCloud("Baidu", () => BaiduOcr.RecognizePngAsync(png, bw, bh, baiduKey, baiduSecret),
+                        b => BaiduOcr.RecognizeAsync(b, baiduKey, baiduSecret));
+                else
+                    Log.Write("OCR baidu selected but API Key / Secret Key not configured");
+            }
+            else if (mode == "ocrspace")
+            {
+                await TryCloud("OCR.space", () => OcrSpace.RecognizePngAsync(png, bw, bh, spaceKey),
+                    b => OcrSpace.RecognizeAsync(b, spaceKey));
+            }
+            else
+            {
+                // 自动：已配置百度 OCR 时优先走国内百度，失败或结果为空再退到 OCR.space。
+                if (baiduReady)
+                    await TryCloud("Baidu", () => BaiduOcr.RecognizePngAsync(png, bw, bh, baiduKey, baiduSecret),
+                        b => BaiduOcr.RecognizeAsync(b, baiduKey, baiduSecret));
+                if (cloud == null)
+                    await TryCloud("OCR.space", () => OcrSpace.RecognizePngAsync(png, bw, bh, spaceKey),
+                        b => OcrSpace.RecognizeAsync(b, spaceKey));
+            }
+
+            var local = await localTask;
             if (cloud != null && cloud.Lines.Count > 0)
             {
                 int filled = 0;
-                try { filled = await FillMissingLinesAsync(bmp, cloud, local, key); }
-                catch (Exception ex) { Log.Write("OCR cloud fill failed: " + ex.Message); }
+                if (cloudRecognizer != null)
+                {
+                    try { filled = await FillMissingLinesAsync(bmp, cloud, local, cloudRecognizer); }
+                    catch (Exception ex) { Log.Write("OCR cloud fill failed: " + ex.Message); }
+                }
                 RebuildText(cloud);
-                LastProvider = filled > 0 ? "cloud+local" : "cloud";
+                LastProvider = filled > 0 ? cloudName + "+local" : cloudName;
                 Log.Write($"OCR hybrid done provider={LastProvider} lines={cloud.Lines.Count} filled={filled} text={cloud.Text}");
                 return cloud;
             }
@@ -150,7 +203,7 @@ namespace PinLite
             return yOverlap >= minH * 0.45f && xOverlap >= minW * 0.25f;
         }
 
-        static async Task<int> FillMissingLinesAsync(Bitmap bmp, OcrOutput cloud, OcrOutput local, string key)
+        static async Task<int> FillMissingLinesAsync(Bitmap bmp, OcrOutput cloud, OcrOutput local, Func<Bitmap, Task<OcrOutput>> recognize)
         {
             if (local == null || local.Lines.Count == 0) return 0;
             // 云端整图偶尔漏掉小字号/特殊文字行：用本地 OCR 找到未覆盖的行，裁剪后单独云端识别补回。
@@ -176,7 +229,7 @@ namespace PinLite
                 {
                     using (var g = Graphics.FromImage(crop))
                         g.DrawImage(bmp, new Rectangle(0, 0, w, h), new Rectangle(x, y, w, h), GraphicsUnit.Pixel);
-                    var sub = await OcrSpace.RecognizeAsync(crop, key);
+                    var sub = await recognize(crop);
                     if (sub == null) continue;
                     foreach (var sl in sub.Lines)
                     {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,7 +18,7 @@ namespace PinLite
         ComboBox _provider, _maxZoom, _zoomStep, _opacityWheelMod, _opacityResetMod;
         ComboBox _rotateWheelMod, _rotateResetMod, _mirrorWheelMod, _mirrorResetMod, _ocrProvider;
         TextBox _key, _appid, _region, _target, _zoomStepCustom;
-        TextBox _opacityStep, _rotateStep, _shadowColor, _ocrKey;
+        TextBox _opacityStep, _rotateStep, _shadowColor, _ocrKey, _ocrBaiduKey, _ocrBaiduSecret;
         Border _shadowSwatch;
         Slider _shadowRange;
         TextBlock _shadowRangeValue;
@@ -46,8 +47,8 @@ namespace PinLite
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
-            Width = 680;
-            Height = Math.Max(560, Math.Min(840, SystemParameters.WorkArea.Height - 40));
+            Width = 880;
+            Height = Math.Max(580, Math.Min(780, SystemParameters.WorkArea.Height - 40));
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Topmost = true;
             FontFamily = UiTheme.UiFont;
@@ -132,10 +133,36 @@ namespace PinLite
             Grid.SetRow(header, 0);
             layout.Children.Add(header);
 
-            // ---- 中间滚动内容 ----
-            var body = new StackPanel { Margin = new Thickness(26, 4, 26, 22) };
+            // ---- 左侧导航 + 右侧分页内容 ----
+            var contentGrid = new Grid();
+            contentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(176) });
+            contentGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            body.Children.Add(SectionTitle("常规", 10));
+            var sidebar = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = UiTheme.Frozen(0xEE, 0xF0, 0xF3),
+                BorderThickness = new Thickness(0, 1, 1, 0),
+                Padding = new Thickness(12, 14, 12, 14)
+            };
+            var navStack = new StackPanel();
+            navStack.Children.Add(new TextBlock
+            {
+                Text = "设置分类",
+                FontSize = 11.5,
+                Foreground = UiTheme.SubTextBrush,
+                Margin = new Thickness(10, 2, 0, 10)
+            });
+            sidebar.Child = navStack;
+            Grid.SetColumn(sidebar, 0);
+            contentGrid.Children.Add(sidebar);
+
+            var pageHost = new Grid { Background = UiTheme.Frozen(0xF6, 0xF7, 0xF9) };
+            Grid.SetColumn(pageHost, 1);
+            contentGrid.Children.Add(pageHost);
+
+            // ---- 常规 ----
+            var pageGeneral = NewPage("常规", "启动行为、剪贴板与临时文件");
             _startup = UiTheme.CreateSwitch(cfg.RunAtStartup);
             _copy = UiTheme.CreateSwitch(cfg.CopyToClipboard);
             _cleanup = UiTheme.CreateSwitch(cfg.CleanupTempPng);
@@ -143,17 +170,21 @@ namespace PinLite
             AddCardRow(generalCard, ToggleRow("开机启动", "仅当前 Windows 用户，登录后自动运行", _startup), true);
             AddCardRow(generalCard, ToggleRow("自动复制到剪贴板", "框选完成后自动把图像复制到系统剪贴板", _copy));
             AddCardRow(generalCard, ToggleRow("清理旧临时图片", "导出时清理临时目录中超过 24 小时的 PNG（关闭则不清理）", _cleanup));
-            body.Children.Add(SectionCard(generalCard));
+            pageGeneral.Children.Add(SectionCard(generalCard));
+            var scrollGeneral = WrapPage(pageGeneral);
 
-            body.Children.Add(SectionTitle("截图快捷键"));
+            // ---- 快捷键 ----
+            var pageKeys = NewPage("快捷键", "全局截图与翻译的触发组合键");
             _shotKey = MakeHotkey(cfg.Hotkey);
             _transKey = MakeHotkey(cfg.TranslateHotkey);
             var keysCard = new StackPanel();
             AddCardRow(keysCard, ControlRow("截图贴图", "按下组合键后拖动框选", _shotKey), true);
             AddCardRow(keysCard, ControlRow("截图翻译", "框选后原位显示中文译文", _transKey));
-            body.Children.Add(SectionCard(keysCard));
+            pageKeys.Children.Add(SectionCard(keysCard));
+            var scrollKeys = WrapPage(pageKeys);
 
-            body.Children.Add(SectionTitle("贴图与缩放"));
+            // ---- 贴图与缩放 ----
+            var pageZoom = NewPage("贴图与缩放", "缩放中心、倍率上限与滚轮步进");
             _zoomAround = UiTheme.CreateSwitch(cfg.ZoomAroundCursor);
             var zoomCard = new StackPanel();
 
@@ -209,10 +240,11 @@ namespace PinLite
             AddCardRow(zoomCard, ControlRow("最大缩放倍率", "允许放大到的最高上限", _maxZoom));
             AddCardRow(zoomCard, ControlRow("滚轮每格步进", "固定档位，或每次增减 5% / 10% / 自定义", _zoomStep));
             AddCardRow(zoomCard, ControlRow("自定义步进", "范围 1–100，仅在上方选择“自定义百分比”时生效", customPanel));
-            body.Children.Add(SectionCard(zoomCard));
+            pageZoom.Children.Add(SectionCard(zoomCard));
+            var scrollZoom = WrapPage(pageZoom);
 
             // ---- 贴图阴影 ----
-            body.Children.Add(SectionTitle("贴图阴影"));
+            var pageShadow = NewPage("贴图阴影", "贴图外沿蓝光的高度、颜色与范围");
             _shadowEnabled = UiTheme.CreateSwitch(cfg.ShadowEnabled);
             _shadowColor = new TextBox
             {
@@ -286,10 +318,12 @@ namespace PinLite
             AddCardRow(shadowCard, ToggleRow("显示贴图阴影", "关闭后只显示贴图本体，不显示外沿发光阴影", _shadowEnabled), true);
             AddCardRow(shadowCard, ControlRow("阴影颜色", "#RRGGBB，可输入或点击“选择颜色”", colorPanel));
             AddCardRow(shadowCard, ControlRow("阴影范围", "1–40，数值越大外沿扩散越宽", rangePanel));
-            body.Children.Add(SectionCard(shadowCard));
+            pageShadow.Children.Add(SectionCard(shadowCard));
+            var scrollShadow = WrapPage(pageShadow);
 
-            // ---- 鼠标手势：滚轮操作与中键复原分组展示，避免误以为修饰键重复冲突 ----
-            body.Children.Add(SectionTitle("鼠标手势 · 滚轮操作"));
+            // ---- 鼠标手势 ----
+            var pageGesture = NewPage("鼠标手势", "滚轮操作与中键复原");
+            pageGesture.Children.Add(SectionTitle("滚轮操作", 0));
             _opacityWheelMod = MakeModifierCombo(cfg.OpacityWheelModifier, "Ctrl");
             _rotateWheelMod = MakeModifierCombo(cfg.RotationWheelModifier, "Shift");
             _mirrorWheelMod = MakeModifierCombo(cfg.MirrorWheelModifier, "Alt");
@@ -307,11 +341,11 @@ namespace PinLite
             AddCardRow(wheelCard, ControlRow("旋转 · 修饰键 + 滚轮", "按住右侧修饰键滚动滚轮：向上顺时针，向下逆时针", WithGestureSuffix(_rotateWheelMod, "+ 滚轮")));
             AddCardRow(wheelCard, ControlRow("旋转 · 每次角度", "范围 1–90 度，默认 15 度", rotateStepPanel));
             AddCardRow(wheelCard, ControlRow("镜像 · 修饰键 + 滚轮", "向上滚 = 水平镜像，向下滚 = 垂直镜像", WithGestureSuffix(_mirrorWheelMod, "+ 滚轮")));
-            body.Children.Add(SectionCard(wheelCard));
+            pageGesture.Children.Add(SectionCard(wheelCard));
 
-            body.Children.Add(SectionTitle("中键复原", 14));
+            pageGesture.Children.Add(SectionTitle("中键复原", 14));
 
-            body.Children.Add(new Border
+            pageGesture.Children.Add(new Border
             {
                 Background = UiTheme.Frozen(0xEF, 0xF6, 0xFF),
                 BorderBrush = UiTheme.Frozen(0xD8, 0xE8, 0xFF),
@@ -346,37 +380,9 @@ namespace PinLite
             AddCardRow(resetCard, ControlRow("恢复 100% 不透明度", "按住右侧修饰键并单击中键，不透明度立即恢复为 100%", WithGestureSuffix(_opacityResetMod, "+ 中键")), true);
             AddCardRow(resetCard, ControlRow("旋转复位", "按住右侧修饰键并单击中键，旋转角度立即归零", WithGestureSuffix(_rotateResetMod, "+ 中键")));
             AddCardRow(resetCard, ControlRow("镜像复位（水平 + 垂直）", "按住右侧修饰键并单击中键，同时取消水平与垂直镜像", WithGestureSuffix(_mirrorResetMod, "+ 中键")));
-            body.Children.Add(SectionCard(resetCard));
+            pageGesture.Children.Add(SectionCard(resetCard));
 
-            body.Children.Add(SectionTitle("翻译后端"));
-            _provider = UiTheme.CreateComboBox();
-            _provider.Width = 236;
-            _provider.ItemsSource = new[] { "必应（免费，无需注册）", "百度（需 AppId + 密钥）", "Azure（需 Key + 区域）", "关闭翻译" };
-            string p = (cfg.Translate.Provider ?? "bing").ToLowerInvariant();
-            _provider.SelectedIndex = p == "baidu" ? 1 : p == "azure" || p == "microsoft" ? 2 : p == "none" ? 3 : 0;
-
-            _ocrProvider = UiTheme.CreateComboBox();
-            _ocrProvider.Width = 236;
-            _ocrProvider.ItemsSource = new[] { "自动（多个云端 OCR + 本地回退）", "仅本机 Windows OCR（仅中/英）" };
-            _ocrProvider.SelectedIndex = string.Equals((cfg.Translate.OcrProvider ?? "auto").Trim(), "local", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-            _ocrKey = MakeInput(cfg.Translate.OcrSpaceKey);
-
-            _key = MakeInput(cfg.Translate.Key);
-            _appid = MakeInput(cfg.Translate.AppId);
-            _region = MakeInput(cfg.Translate.Region);
-            _target = MakeInput(cfg.Translate.Target);
-
-            var translateCard = new StackPanel();
-            AddCardRow(translateCard, ControlRow("文字识别（OCR）", "支持日文、韩文、俄文、欧洲语言与中英混排；自动模式只做一次云端文字识别", _ocrProvider), true);
-            AddCardRow(translateCard, FieldRow("OCR.space 密钥（可选）", "留空使用公共测试 key；如遇限流可在 ocr.space 免费申请个人 key 填入", _ocrKey));
-            AddCardRow(translateCard, ControlRow("翻译服务", "默认使用免费必应", _provider));
-            AddCardRow(translateCard, FieldRow("密钥（Key）", "Azure 密钥或百度密钥；留空使用免费必应", _key));
-            AddCardRow(translateCard, FieldRow("AppId", "仅百度翻译需要", _appid));
-            AddCardRow(translateCard, FieldRow("Region", "仅 Azure 需要，例如 eastasia", _region));
-            AddCardRow(translateCard, FieldRow("目标语言", "留空译为简体中文；也可填 en / ja / ko / fr / de / es / ru 等。同一界面出现多国语言时会逐行一起翻译", _target));
-            body.Children.Add(SectionCard(translateCard));
-
-            body.Children.Add(new TextBlock
+            pageGesture.Children.Add(new TextBlock
             {
                 Text = $"滚轮操作：直接滚轮缩放 · {cfg.OpacityWheelModifier}+滚轮不透明度（±{AppConfig.NormalizeOpacityStep(cfg.OpacityStepPercent)}%）· {cfg.RotationWheelModifier}+滚轮旋转（±{AppConfig.NormalizeRotationStep(cfg.RotationStepDegrees)}°）· {cfg.MirrorWheelModifier}+滚轮镜像\n"
                      + $"中键复原：{cfg.OpacityResetModifier}+中键恢复 100% · {cfg.RotationResetModifier}+中键旋转复位 · {cfg.MirrorResetModifier}+中键镜像复位（与滚轮是不同按键，互不冲突）· H / V 镜像 · 右键打开贴图菜单",
@@ -386,17 +392,130 @@ namespace PinLite
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(6, 14, 6, 0)
             });
+            var scrollGesture = WrapPage(pageGesture);
 
-            var scroll = new ScrollViewer
+            // ---- 翻译后端 ----
+            var pageTranslate = NewPage("翻译后端", "文字识别（OCR）与翻译服务配置");
+            _provider = UiTheme.CreateComboBox();
+            _provider.Width = 236;
+            _provider.ItemsSource = new[] { "必应（免费，无需注册）", "百度（需 AppId + 密钥）", "Azure（需 Key + 区域）", "关闭翻译" };
+            string p = (cfg.Translate.Provider ?? "bing").ToLowerInvariant();
+            _provider.SelectedIndex = p == "baidu" ? 1 : p == "azure" || p == "microsoft" ? 2 : p == "none" ? 3 : 0;
+
+            _ocrProvider = UiTheme.CreateComboBox();
+            _ocrProvider.Width = 236;
+            _ocrProvider.ItemsSource = new[]
             {
-                Content = body,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Focusable = false,
-                Padding = new Thickness(0, 0, 4, 0)
+                "自动（百度优先 + OCR.space）",
+                "仅本机 OCR（仅中/英，离线）",
+                "仅 OCR.space（海外云端）",
+                "仅百度 OCR（国内，需密钥）"
             };
-            Grid.SetRow(scroll, 1);
-            layout.Children.Add(scroll);
+            string op = (cfg.Translate.OcrProvider ?? "auto").Trim().ToLowerInvariant();
+            _ocrProvider.SelectedIndex = op == "local" ? 1 : op == "ocrspace" ? 2 : op == "baidu" ? 3 : 0;
+            _ocrKey = MakeInput(cfg.Translate.OcrSpaceKey);
+            _ocrBaiduKey = MakeInput(cfg.Translate.OcrBaiduApiKey);
+            _ocrBaiduSecret = MakeInput(cfg.Translate.OcrBaiduSecretKey);
+
+            _key = MakeInput(cfg.Translate.Key);
+            _appid = MakeInput(cfg.Translate.AppId);
+            _region = MakeInput(cfg.Translate.Region);
+            _target = MakeInput(cfg.Translate.Target);
+
+            var translateCard = new StackPanel();
+            AddCardRow(translateCard, ControlRow("文字识别（OCR）", "支持日/韩/俄/阿拉伯等主流文字。自动模式：已填百度 OCR 密钥时优先国内百度，否则用 OCR.space，失败回退本机 OCR", _ocrProvider), true);
+            AddCardRow(translateCard, FieldRow("OCR.space 密钥（可选）", "留空使用公共测试 key；如遇限流可在 ocr.space 免费申请个人 key 填入", _ocrKey));
+            AddCardRow(translateCard, FieldRow("百度 OCR API Key（可选）", "百度智能云 → 文字识别 → 创建应用获取；填写后自动模式会优先使用国内百度 OCR", _ocrBaiduKey));
+            AddCardRow(translateCard, FieldRow("百度 OCR Secret Key（可选）", "与 API Key 配套；留空则不启用百度 OCR", _ocrBaiduSecret));
+            AddCardRow(translateCard, ControlRow("翻译服务", "默认使用免费必应", _provider));
+            AddCardRow(translateCard, FieldRow("密钥（Key）", "Azure 密钥或百度密钥；留空使用免费必应", _key));
+            AddCardRow(translateCard, FieldRow("AppId", "仅百度翻译需要", _appid));
+            AddCardRow(translateCard, FieldRow("Region", "仅 Azure 需要，例如 eastasia", _region));
+            AddCardRow(translateCard, FieldRow("目标语言", "留空译为简体中文；也可填 en / ja / ko / fr / de / es / ru 等。同一界面出现多国语言时会逐行一起翻译", _target));
+            pageTranslate.Children.Add(SectionCard(translateCard));
+            var scrollTranslate = WrapPage(pageTranslate);
+
+            var pages = new List<FrameworkElement> { scrollGeneral, scrollKeys, scrollZoom, scrollShadow, scrollGesture, scrollTranslate };
+            foreach (var page in pages)
+            {
+                page.Visibility = Visibility.Collapsed;
+                pageHost.Children.Add(page);
+            }
+
+            // ---- 左侧列表项 ----
+            string[] navTitles = { "常规", "快捷键", "贴图与缩放", "贴图阴影", "鼠标手势", "翻译后端" };
+            var navEntries = new List<(Border Container, TextBlock Label, Border Accent)>();
+
+            Action<int> selectPage = null;
+            selectPage = index =>
+            {
+                for (int i = 0; i < pages.Count; i++)
+                {
+                    bool active = i == index;
+                    pages[i].Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+                    var entry = navEntries[i];
+                    entry.Container.Background = active ? UiTheme.Frozen(0xEA, 0xF4, 0xFF) : Brushes.Transparent;
+                    entry.Label.Foreground = active ? UiTheme.AccentBrush : UiTheme.TextBrush;
+                    entry.Label.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+                    entry.Accent.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+                }
+            };
+
+            for (int i = 0; i < navTitles.Length; i++)
+            {
+                int pageIndex = i;
+                var accent = new Border
+                {
+                    Width = 3,
+                    Height = 16,
+                    CornerRadius = new CornerRadius(2),
+                    Background = UiTheme.AccentBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed
+                };
+                var label = new TextBlock
+                {
+                    Text = navTitles[i],
+                    FontSize = 13.5,
+                    Foreground = UiTheme.TextBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(10, 0, 0, 0)
+                };
+                var rowGrid = new Grid();
+                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                rowGrid.Children.Add(accent);
+                Grid.SetColumn(label, 1);
+                rowGrid.Children.Add(label);
+                var item = new Border
+                {
+                    Height = 40,
+                    CornerRadius = new CornerRadius(10),
+                    Background = Brushes.Transparent,
+                    Cursor = Cursors.Hand,
+                    Margin = new Thickness(0, 0, 0, 4),
+                    Padding = new Thickness(8, 0, 8, 0),
+                    Child = rowGrid
+                };
+                item.MouseLeftButtonDown += (s, e) => selectPage(pageIndex);
+                item.MouseEnter += (s, e) =>
+                {
+                    if (pages[pageIndex].Visibility != Visibility.Visible)
+                        item.Background = UiTheme.Frozen(0xF5, 0xF7, 0xFA);
+                };
+                item.MouseLeave += (s, e) =>
+                {
+                    if (pages[pageIndex].Visibility != Visibility.Visible)
+                        item.Background = Brushes.Transparent;
+                };
+                navEntries.Add((item, label, accent));
+                navStack.Children.Add(item);
+            }
+
+            selectPage(0);
+
+            Grid.SetRow(contentGrid, 1);
+            layout.Children.Add(contentGrid);
 
             // ---- 底部操作栏 ----
             var footer = new Border
@@ -436,6 +555,35 @@ namespace PinLite
             Content = outer;
             Loaded += (s, e) => { Activate(); };
         }
+
+        static StackPanel NewPage(string title, string subtitle)
+        {
+            var page = new StackPanel { Margin = new Thickness(24, 20, 22, 22) };
+            page.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 19,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = UiTheme.TextBrush
+            });
+            page.Children.Add(new TextBlock
+            {
+                Text = subtitle,
+                FontSize = 12.5,
+                Foreground = UiTheme.SubTextBrush,
+                Margin = new Thickness(0, 4, 0, 16)
+            });
+            return page;
+        }
+
+        static ScrollViewer WrapPage(UIElement page) => new ScrollViewer
+        {
+            Content = page,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            Padding = new Thickness(0, 0, 4, 0)
+        };
 
         static TextBlock SectionTitle(string text, double top = 14) => new TextBlock
         {
@@ -721,8 +869,12 @@ namespace PinLite
             cfg.Translate.Provider = _provider.SelectedIndex == 1 ? "baidu"
                 : _provider.SelectedIndex == 2 ? "azure"
                 : _provider.SelectedIndex == 3 ? "none" : "bing";
-            cfg.Translate.OcrProvider = _ocrProvider.SelectedIndex == 1 ? "local" : "auto";
+            cfg.Translate.OcrProvider = _ocrProvider.SelectedIndex == 1 ? "local"
+                : _ocrProvider.SelectedIndex == 2 ? "ocrspace"
+                : _ocrProvider.SelectedIndex == 3 ? "baidu" : "auto";
             cfg.Translate.OcrSpaceKey = _ocrKey.Text.Trim();
+            cfg.Translate.OcrBaiduApiKey = _ocrBaiduKey.Text.Trim();
+            cfg.Translate.OcrBaiduSecretKey = _ocrBaiduSecret.Text.Trim();
             cfg.Translate.Key = _key.Text.Trim();
             cfg.Translate.AppId = _appid.Text.Trim();
             cfg.Translate.Region = _region.Text.Trim();
