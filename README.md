@@ -2,8 +2,6 @@
 
 > Windows 轻量截图、贴图与多语言翻译工具
 
-![PinLite 宣传演示](PinLite-宣传.gif)
-
 > [!IMPORTANT]
 > **本项目由纯 AI（DeepSeek V4.1 Flash）制作。**
 > **使用中遇到任何问题，请直接找 AI 反馈和协助处理。**
